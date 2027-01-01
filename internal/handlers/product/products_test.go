@@ -17,7 +17,6 @@ import (
 
 // Get Product - Ready
 func TestGetAllProducts_Success(t *testing.T) {
-	// Мокаем storage — он вернёт один продукт.
 	mock := &ProductsMock{
 		GetAllProductsFunc: func(ctx context.Context) ([]models.Product, error) {
 			return []models.Product{
@@ -26,39 +25,55 @@ func TestGetAllProducts_Success(t *testing.T) {
 		},
 	}
 
-	// Создаем HTTP-запрос GET /products
 	req := httptest.NewRequest(http.MethodGet, "/products", nil)
 	w := httptest.NewRecorder()
 
-	// Создаем хендлер с мок-хранилищем
 	handler := New(slog.Default(), mock)
-
-	// Вызываем метод GetAllProducts, который является http.HandlerFunc
 	handler.GetAllProducts(w, req)
 
-	// Проверяем HTTP-код
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", w.Code)
 	}
+
+	// Проверяем тело JSON-ответа.
+	var products []models.Product
+	if err := json.Unmarshal(w.Body.Bytes(), &products); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if len(products) != 1 {
+		t.Fatalf("expected 1 product, got %d", len(products))
+	}
+
+	if products[0].ID != 1 {
+		t.Errorf("expected product ID 1, got %d", products[0].ID)
+	}
+
+	if products[0].Name != "Dog Food" {
+		t.Errorf("expected product name Dog Food, got %s", products[0].Name)
+	}
 }
 func TestGetAllProducts_Error(t *testing.T) {
-	// Мокаем storage — он будет возвращать ошибку
 	mock := &ProductsMock{
 		GetAllProductsFunc: func(ctx context.Context) ([]models.Product, error) {
 			return nil, errors.New("DB error")
 		},
 	}
 
-	// Создаем запрос
 	req := httptest.NewRequest(http.MethodGet, "/products", nil)
 	w := httptest.NewRecorder()
 
 	handler := New(slog.Default(), mock)
 	handler.GetAllProducts(w, req)
 
-	// Ожидаем HTTP 500
+	// Проверяем HTTP-статус.
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d", w.Code)
+	}
+
+	// Проверяем сообщение об ошибке в теле ответа.
+	if !strings.Contains(w.Body.String(), "Failed to retrieve products") {
+		t.Errorf("expected retrieval error message, got %s", w.Body.String())
 	}
 }
 
@@ -362,8 +377,32 @@ func TestDeleteProduct_Success(t *testing.T) {
 
 	handler.DeleteProduct(w, req)
 
+	// Проверяем HTTP-статус.
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", w.Code)
+	}
+
+	// Проверяем тело JSON-ответа.
+	var response struct {
+		ID      int    `json:"id"`
+		Status  string `json:"status"`
+		Message string `json:"message"`
+	}
+
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if response.ID != 42 {
+		t.Errorf("expected deleted product ID 42, got %d", response.ID)
+	}
+
+	if response.Status != "Product deleted successfully" {
+		t.Errorf("expected success status message, got %q", response.Status)
+	}
+
+	if response.Message != "Product with ID 42 has been deleted" {
+		t.Errorf("expected deletion message, got %q", response.Message)
 	}
 }
 
@@ -388,6 +427,11 @@ func TestDeleteProduct_BadRequest(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected status 400, got %d", w.Code)
+	}
+
+	// Проверяем сообщение об ошибке.
+	if !strings.Contains(w.Body.String(), "Product ID is required") {
+		t.Errorf("expected missing ID message, got %s", w.Body.String())
 	}
 }
 
@@ -421,4 +465,10 @@ func TestDeleteProduct_Fail(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected status 500, got %d", w.Code)
 	}
+
+	// Проверяем сообщение об ошибке.
+	if !strings.Contains(w.Body.String(), "Failed to delete product") {
+		t.Errorf("expected deletion error message, got %s", w.Body.String())
+	}
+
 }
