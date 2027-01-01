@@ -16,7 +16,6 @@ import (
 
 	"github.com/go-chi/chi"
 	"github.com/stretchr/testify/mock"
-	testifymock "github.com/stretchr/testify/mock"
 )
 
 // Get Product - Ready
@@ -47,6 +46,24 @@ func TestGetAllProducts_Success(t *testing.T) {
 
 	// Проверяем, что мок действительно вызван
 	storageMock.AssertExpectations(t)
+
+	var products []models.Product
+
+	if err := json.Unmarshal(w.Body.Bytes(), &products); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if len(products) != 1 {
+		t.Fatalf("expected 1 product, got %d", len(products))
+	}
+
+	if products[0].ID != 1 {
+		t.Errorf("expected product ID 1, got %d", products[0].ID)
+	}
+
+	if products[0].Name != "Dog Food" {
+		t.Errorf("expected product name Dog Food, got %s", products[0].Name)
+	}
 }
 func TestGetAllProducts_Error(t *testing.T) {
 
@@ -65,6 +82,10 @@ func TestGetAllProducts_Error(t *testing.T) {
 	// Ожидаем HTTP 500
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d", w.Code)
+	}
+
+	if !strings.Contains(w.Body.String(), "Failed to retrieve products") {
+		t.Errorf("expected retrieval error message, got %s", w.Body.String())
 	}
 
 	storageMock.AssertExpectations(t)
@@ -216,8 +237,8 @@ func TestUpdateProduct_Success(t *testing.T) {
 
 	storageMock.On(
 		"UpdateProduct",
-		testifymock.Anything,
-		testifymock.Anything,
+		mock.Anything,
+		mock.Anything,
 	).Return(nil).Once()
 
 	body := bytes.NewBufferString(
@@ -302,8 +323,8 @@ func TestUpdateProduct_Fail(t *testing.T) {
 
 	storageMock.On(
 		"UpdateProduct",
-		testifymock.Anything,
-		testifymock.Anything,
+		mock.Anything,
+		mock.Anything,
 	).Return(errors.New("DB error")).Once()
 
 	body := bytes.NewBufferString(
@@ -370,6 +391,28 @@ func TestDeleteProduct_Success(t *testing.T) {
 		t.Fatalf("expected status 200, got %d", w.Code)
 	}
 
+	var response struct {
+		ID      int    `json:"id"`
+		Status  string `json:"status"`
+		Message string `json:"message"`
+	}
+
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if response.ID != 42 {
+		t.Errorf("expected deleted product ID 42, got %d", response.ID)
+	}
+
+	if response.Status != "Product deleted successfully" {
+		t.Errorf("expected success status message, got %q", response.Status)
+	}
+
+	if response.Message != "Product with ID 42 has been deleted" {
+		t.Errorf("expected deletion message, got %q", response.Message)
+	}
+
 	storageMock.AssertExpectations(t)
 }
 
@@ -394,6 +437,10 @@ func TestDeleteProduct_BadRequest(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected status 400, got %d", w.Code)
+	}
+
+	if !strings.Contains(w.Body.String(), "Product ID is required") {
+		t.Errorf("expected missing ID message, got %s", w.Body.String())
 	}
 
 	storageMock.AssertExpectations(t)
@@ -424,6 +471,10 @@ func TestDeleteProduct_Fail(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected status 500, got %d", w.Code)
+	}
+
+	if !strings.Contains(w.Body.String(), "Failed to delete product") {
+		t.Errorf("expected deletion error message, got %s", w.Body.String())
 	}
 
 	storageMock.AssertExpectations(t)
